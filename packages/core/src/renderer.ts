@@ -261,11 +261,12 @@ function drawBar(
   ctx.restore();
 }
 
-function drawPeriodLabel(deps: RenderDeps, layout: Layout, project: Project, state: FrameState, opts?: RenderOptions): void {
+/** Ritorna il bordo sinistro dell'etichetta: le fonti non devono invaderla. */
+function drawPeriodLabel(deps: RenderDeps, layout: Layout, project: Project, state: FrameState, opts?: RenderOptions): number {
   const { ctx } = deps;
   const theme = getTheme(project.config.theme);
   const text = opts?.cover ? opts.cover.rangeLabel : state.periodLabel;
-  if (!text) return;
+  if (!text) return layout.W - M;
   ctx.save();
   ctx.textAlign = 'right';
   ctx.textBaseline = 'alphabetic';
@@ -276,10 +277,12 @@ function drawPeriodLabel(deps: RenderDeps, layout: Layout, project: Project, sta
     size -= 2;
     ctx.font = fontString(700, size, deps.fonts.display);
   }
+  const width = ctx.measureText(text).width;
   ctx.globalAlpha = 0.55;
   ctx.fillStyle = theme.text;
   ctx.fillText(text, layout.W - M, layout.H - 44);
   ctx.restore();
+  return layout.W - M - width;
 }
 
 function drawProgressBar(deps: RenderDeps, layout: Layout, project: Project, state: FrameState): void {
@@ -307,30 +310,35 @@ function drawWatermark(deps: RenderDeps, layout: Layout, project: Project): void
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = theme.text;
-  // Se ci sono le fonti in calce, il watermark sale di una riga.
-  ctx.fillText(text, M, layout.H - (project.sources?.trim() ? 50 : 24));
+  // Se ci sono le fonti in calce, il watermark sale sopra di loro.
+  ctx.fillText(text, M, layout.H - (project.sources?.trim() ? 86 : 24));
   ctx.restore();
 }
 
-function drawSources(deps: RenderDeps, layout: Layout, project: Project): void {
+function drawSources(deps: RenderDeps, layout: Layout, project: Project, periodLeftEdge: number): void {
   const text = project.sources?.trim();
   if (!text) return;
   const { ctx } = deps;
   const theme = getTheme(project.config.theme);
   ctx.save();
-  ctx.globalAlpha = 0.6;
-  ctx.font = fontString(400, 19, deps.fonts.body);
+  ctx.globalAlpha = 0.85;
+  ctx.font = fontString(400, 24, deps.fonts.body);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = theme.subtext;
-  let line = /^font[ei]\b/i.test(text) ? text : `Fonti: ${text}`;
-  // Non invadere l'etichetta del periodo in basso a destra.
-  const maxW = layout.W * 0.58;
-  if (ctx.measureText(line).width > maxW) {
-    while (line.length > 2 && ctx.measureText(line + '…').width > maxW) line = line.slice(0, -1).trimEnd();
-    line += '…';
+  ctx.fillStyle = theme.text;
+  const full = /^font[ei]\b/i.test(text) ? text : `Fonti: ${text}`;
+  // Fino a due righe, nello spazio reale a sinistra dell'etichetta del periodo.
+  const maxW = Math.max(260, Math.min(layout.W * 0.6, periodLeftEdge - M - 28));
+  let lines = wrapLines(ctx, full, maxW);
+  if (lines.length > 2) {
+    lines = lines.slice(0, 2);
+    let last = lines[1];
+    while (last.length > 1 && ctx.measureText(last + '…').width > maxW) last = last.slice(0, -1).trimEnd();
+    lines[1] = last + '…';
   }
-  ctx.fillText(line, M, layout.H - 18);
+  const lineH = 30;
+  const y0 = layout.H - 18 - (lines.length - 1) * lineH;
+  lines.forEach((l, i) => ctx.fillText(l, M, y0 + i * lineH));
   ctx.restore();
 }
 
@@ -346,9 +354,9 @@ export function renderFrame(deps: RenderDeps, project: Project, state: FrameStat
     drawBar(deps, layout, project, state.bars[k], state.maxValue);
   }
 
-  drawPeriodLabel(deps, layout, project, state, opts);
+  const periodLeftEdge = drawPeriodLabel(deps, layout, project, state, opts);
   drawProgressBar(deps, layout, project, state);
-  drawSources(deps, layout, project);
+  drawSources(deps, layout, project, periodLeftEdge);
   // In copertina l'etichetta dell'intervallo occupa tutta la base: niente watermark.
   if (!opts?.cover) drawWatermark(deps, layout, project);
 }

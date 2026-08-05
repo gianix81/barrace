@@ -95,6 +95,7 @@ REGOLE SUI DATI
 2. Copri OGNI periodo per ogni voce: o un numero o cella vuota. Interpola in modo plausibile solo tra due dati noti della stessa fonte.
 3. Se una voce non esiste ancora o non ha dati in un periodo, lascia la cella VUOTA. Non scrivere 0: vuoto = assente, 0 = valore reale.
 4. Niente unità miste (es. utenti e download nella stessa colonna) e niente cambi di definizione a metà serie.
+5. Nomi con le maiuscole corrette: iniziale maiuscola per nomi propri, città e luoghi (es. "Napoli", "Teatro San Carlo"), mai tutto minuscolo né TUTTO MAIUSCOLO.
 
 IMMAGINI E COLORI
 - Colonna image: SOLO se conosci il nome ESATTO di un file esistente su Wikimedia Commons, usa il formato:

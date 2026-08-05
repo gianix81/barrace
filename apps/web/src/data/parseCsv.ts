@@ -88,6 +88,37 @@ export function parseNumberCell(raw: string): { value: number | null } | { error
   return Number.isFinite(n) ? { value: n * mult } : { error: true };
 }
 
+// Particelle che in italiano restano minuscole dentro un nome proprio.
+const LOWERCASE_PARTICLES = new Set([
+  'di', 'da', 'del', 'della', 'dei', 'degli', 'delle', 'dello', 'd', 'de',
+  'e', 'ed', 'a', 'al', 'alla', 'in', 'la', 'il', 'lo', 'le', 'i', 'gli',
+  'un', 'una', 'tra', 'fra', 'su', 'sul', 'sulla', 'per', 'the', 'of', 'and',
+  // forme elise (seguite da apostrofo)
+  'l', 'dell', 'all', 'nell', 'sull',
+]);
+
+/** "parco di capodimonte" → "Parco di Capodimonte",
+ *  "castel dell'ovo" → "Castel dell'Ovo". Interviene SOLO se il nome è
+ *  tutto minuscolo: "ChatGPT" o "iPhone" restano com'erano. */
+export function normalizeName(raw: string): string {
+  const name = raw.trim();
+  if (!name || name !== name.toLowerCase()) return name;
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  return name
+    .split(/\s+/)
+    .map((word, i) => {
+      // Con apostrofo: dell'ovo → dell'Ovo, l'aquila → L'Aquila, sant'agata → Sant'Agata
+      const apos = word.match(/^([a-z]+)(['’])(.+)$/);
+      if (apos) {
+        const particle = LOWERCASE_PARTICLES.has(apos[1]) && i > 0;
+        return (particle ? apos[1] : cap(apos[1])) + apos[2] + cap(apos[3]);
+      }
+      if (i > 0 && LOWERCASE_PARTICLES.has(word)) return word;
+      return cap(word);
+    })
+    .join(' ');
+}
+
 function findCol(headers: string[], name: string): number {
   return headers.findIndex((h) => h.trim().toLowerCase() === name);
 }
@@ -152,7 +183,7 @@ function parseWide(header: string[], rows: string[][]): CsvResult {
     }
     entities.push({
       id: uid(),
-      name,
+      name: normalizeName(name),
       imageUrl: imageCol >= 0 ? (row[imageCol] ?? '').trim() || undefined : undefined,
       color: colorCol >= 0 ? (row[colorCol] ?? '').trim() : '',
       values,
@@ -214,7 +245,7 @@ function parseLong(header: string[], rows: string[][]): CsvResult {
     const a = acc.get(name)!;
     return {
       id: uid(),
-      name,
+      name: normalizeName(name),
       imageUrl: a.image,
       color: a.color ?? '',
       values: periods.map((_, i) => a.values.get(i) ?? null),
