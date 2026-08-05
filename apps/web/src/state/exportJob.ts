@@ -1,8 +1,14 @@
 import { useSyncExternalStore } from 'react';
 import type { Project } from '@core/types.ts';
+import { runBrowserExport } from '../export/browserExport.ts';
+import { isStandalone } from '../standalone.ts';
 
 /** Stato dell'export a livello modulo: sopravvive al cambio di tab
- *  (il componente si smonta, il job continua). */
+ *  (il componente si smonta, il job continua). Due pipeline:
+ *  - server: MP4 via ffmpeg (qualità piena, musica, frame per periodo)
+ *  - browser: WebCodecs, nessun server richiesto (Vercel, file singolo) */
+
+export type ExportMode = 'server' | 'browser';
 
 export interface JobState {
   status: 'running' | 'done' | 'error';
@@ -12,14 +18,23 @@ export interface JobState {
   failedImages?: string[];
 }
 
+export interface BrowserResult {
+  videoUrl: string;
+  finalUrl: string;
+  coverUrl: string;
+}
+
 export interface ExportState {
-  jobId: string | null;
+  mode: ExportMode | null;   // null = rilevamento in corso
+  jobId: string | null;      // solo pipeline server
   job: JobState | null;
+  browserResult: BrowserResult | null;
   startError: string | null;
 }
 
-let state: ExportState = { jobId: null, job: null, startError: null };
+let state: ExportState = { mode: null, jobId: null, job: null, browserResult: null, startError: null };
 let source: EventSource | null = null;
+let detecting: Promise<ExportMode> | null = null;
 const listeners = new Set<() => void>();
 
 function set(next: Partial<ExportState>): void {
@@ -40,9 +55,61 @@ export function useExportState(): ExportState {
   return useSyncExternalStore(subscribeExport, getExportState);
 }
 
+/** Server disponibile → 'server', altrimenti 'browser'. ?export=web forza il browser. */
+export function detectMode(): Promise<ExportMode> {
+  if (state.mode) return Promise.resolve(state.mode);
+  if (detecting) return detecting;
+  detecting = (async (): Promise<ExportMode> => {
+    let mode: ExportMode = 'browser';
+    const forced = new URLSearchParams(location.search).get('export') === 'web';
+    if (!forced && !isStandalone) {
+      try {
+        const res = await fetch('/api/health', { signal: AbortSignal.timeout(2500) });
+        if (res.ok) mode = 'server';
+      } catch { /* nessun server: pipeline browser */ }
+    }
+    set({ mode });
+    return mode;
+  })();
+  return detecting;
+}
+
+function revokeBrowserResult(): void {
+  const r = state.browserResult;
+  if (r) {
+    URL.revokeObjectURL(r.videoUrl);
+    URL.revokeObjectURL(r.finalUrl);
+    URL.revokeObjectURL(r.coverUrl);
+  }
+}
+
 export async function startExport(project: Project, exportFrames: boolean): Promise<void> {
+  const mode = await detectMode();
   source?.close();
-  set({ jobId: null, job: null, startError: null });
+  revokeBrowserResult();
+  set({ jobId: null, job: null, browserResult: null, startError: null });
+
+  if (mode === 'browser') {
+    set({ job: { status: 'running', phase: 'codifica nel browser', progress: 0 } });
+    try {
+      const result = await runBrowserExport(project, (p) => {
+        set({ job: { status: 'running', phase: 'codifica nel browser', progress: p } });
+      });
+      set({
+        job: { status: 'done', phase: 'fatto', progress: 1 },
+        browserResult: {
+          videoUrl: URL.createObjectURL(result.video),
+          finalUrl: URL.createObjectURL(result.finalPng),
+          coverUrl: URL.createObjectURL(result.coverPng),
+        },
+      });
+      navigator.vibrate?.(10);
+    } catch (err) {
+      set({ job: { status: 'error', phase: 'errore', progress: 0, error: (err as Error).message } });
+    }
+    return;
+  }
+
   try {
     const res = await fetch('/api/render', {
       method: 'POST',

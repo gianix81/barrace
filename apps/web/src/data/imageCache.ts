@@ -56,6 +56,11 @@ export function isImageReady(original: string): boolean {
   return ready.has(original);
 }
 
+/** True finché l'immagine è in caricamento (né pronta né fallita). */
+export function isImagePending(original: string): boolean {
+  return loading.has(original);
+}
+
 export function onImagesChange(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
