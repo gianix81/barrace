@@ -55,13 +55,23 @@ const GRANULARITY_LABEL: Record<Granularity, string> = {
   settimanale: 'settimanale (un valore per settimana)',
 };
 
+const PERIOD_UNIT: Record<Granularity, string> = {
+  annuale: 'anno',
+  trimestrale: 'trimestre',
+  mensile: 'mese',
+  settimanale: 'settimana',
+};
+
 export function buildPrompt(a: WizardAnswers): string {
   const periods = buildPeriods(a);
   const header = `name,image,color,${periods.join(',')}`;
   const maxRows = a.topN + 3;
+  const unit = PERIOD_UNIT[a.granularity];
   const valueMode = a.cumulative
-    ? `PROGRESSIVI (cumulativi): ogni valore è il totale accumulato fino a quel periodo compreso, quindi per una stessa voce i valori non possono mai diminuire nel tempo.`
-    : `DEL PERIODO: ogni valore si riferisce solo a quel periodo (non cumulare).`;
+    ? `PROGRESSIVI (cumulativi): ogni valore è il TOTALE ACCUMULATO dall'inizio della serie fino a quel ${unit} COMPRESO. Per una stessa voce i valori non possono MAI diminuire da un periodo al successivo.
+Esempio: se una voce produce 100 nel primo ${unit} e 120 nel secondo, scrivi 100 poi 220.`
+    : `DEL PERIODO: ogni valore riguarda SOLO quel ${unit}. NON cumulare i periodi precedenti, NON sommare da inizio serie.
+Esempio: se una voce produce 100 nel primo ${unit} e 120 nel secondo, scrivi 100 poi 120.`;
 
   return `Sei un analista dati meticoloso. Costruisci il dataset per una bar chart race (classifica animata nel tempo) da importare in BarRace Studio.
 
@@ -103,6 +113,11 @@ ${header}
 - Numeri interi senza separatori delle migliaia (scrivi 1219605293, non 1.219.605.293); eventuali decimali con il punto.
 - Un record per riga, niente righe vuote, niente commenti nel CSV.
 - Se un nome contiene virgole, racchiudilo tra virgolette doppie.
+
+CONTROLLO FINALE — prima di rispondere verifica, una per una:
+1. I valori sono ${a.cumulative ? 'CUMULATIVI (mai decrescenti per la stessa voce)' : `del singolo ${unit} (NON cumulati)`}?
+2. Le prime tre righe del blocco sono esattamente quelle richieste (# titolo, # metrica, intestazione)?
+3. Ogni riga ha esattamente ${periods.length + 3} campi?
 
 Dopo il blocco di codice, aggiungi al massimo 5 righe: le fonti principali usate e quali serie contengono valori stimati.`;
 }

@@ -5,9 +5,9 @@ import { emptyEntities } from '@core/timeline.ts';
 import {
   useProject, addEntity, updateEntity, setEntityValue, removeEntity, duplicateEntity,
   moveEntity, moveEntityTo, addPeriod, removePeriod, renamePeriod, applyDataset,
-  loadSample, setProject,
+  loadSample, setProject, setTitle, setSubtitle,
 } from '../state/project.ts';
-import { parseCsvText, parseNumberCell } from '../data/parseCsv.ts';
+import { parseCsvText, parseNumberCell, type ParsedDataset } from '../data/parseCsv.ts';
 import { applyImportMeta } from '../state/wizard.ts';
 import { displayUrl, requestImage, retryImage, failedImages, onImagesChange, isImageReady } from '../data/imageCache.ts';
 import { Sheet } from '../components/Sheet.tsx';
@@ -205,7 +205,10 @@ function PeriodsSheet({ project, onClose }: { project: Project; onClose: () => v
 
 // ------------------------------------------------------------- Incolla dati
 
-function PasteSheet({ onClose, onWarnings }: { onClose: () => void; onWarnings: (msgs: string[]) => void }) {
+function PasteSheet({ onClose, onImported }: {
+  onClose: () => void;
+  onImported: (dataset: ParsedDataset, warnings: string[]) => void;
+}) {
   const [text, setText] = useState('');
   const [errors, setErrors] = useState<string[]>([]);
   return (
@@ -232,9 +235,7 @@ function PasteSheet({ onClose, onWarnings }: { onClose: () => void; onWarnings: 
         onClick={() => {
           const result = parseCsvText(text);
           if (result.ok) {
-            applyDataset(result.dataset.periods, result.dataset.entities);
-            applyImportMeta(result.dataset);
-            onWarnings(result.warnings);
+            onImported(result.dataset, result.warnings);
             onClose();
           } else {
             // I dati precedenti restano intatti.
@@ -248,6 +249,33 @@ function PasteSheet({ onClose, onWarnings }: { onClose: () => void; onWarnings: 
   );
 }
 
+// ----------------------------------------------------------- Sheet titolo
+
+function TitleSheet({ project, onClose }: { project: Project; onClose: () => void }) {
+  return (
+    <Sheet open title="Dai un titolo al grafico" onClose={onClose}>
+      <p className="hint">I nuovi dati sono importati: il titolo dice di che classifica si tratta.</p>
+      <label className="field">
+        <span>Titolo</span>
+        <input
+          type="text" value={project.title} enterKeyHint="next"
+          placeholder="es. I monumenti più visitati di Napoli"
+          onChange={(e) => setTitle(e.target.value)}
+        />
+      </label>
+      <label className="field">
+        <span>Sottotitolo (la metrica)</span>
+        <input
+          type="text" value={project.subtitle ?? ''} enterKeyHint="done"
+          placeholder="es. Visitatori annui"
+          onChange={(e) => setSubtitle(e.target.value)}
+        />
+      </label>
+      <button type="button" className="btn btn-primary" onClick={onClose}>Fatto</button>
+    </Sheet>
+  );
+}
+
 // ------------------------------------------------------------------ Screen
 
 export function DataScreen({ openPaste, onPasteOpened }: { openPaste?: boolean; onPasteOpened?: () => void } = {}) {
@@ -257,6 +285,7 @@ export function DataScreen({ openPaste, onPasteOpened }: { openPaste?: boolean; 
   const [showPaste, setShowPaste] = useState(false);
   const [showPeriods, setShowPeriods] = useState(false);
   const [messages, setMessages] = useState<string[]>([]);
+  const [askTitle, setAskTitle] = useState(false);
   const csvRef = useRef<HTMLInputElement>(null);
   const jsonRef = useRef<HTMLInputElement>(null);
   const dragState = useRef<{ id: string; index: number; startY: number; el: HTMLElement } | null>(null);
@@ -274,13 +303,19 @@ export function DataScreen({ openPaste, onPasteOpened }: { openPaste?: boolean; 
     }
   }, [openPaste, onPasteOpened]);
 
+  // Punto unico di import: dati + metadati; se il titolo resta ignoto, chiedilo.
+  const handleImported = (dataset: ParsedDataset, warnings: string[]) => {
+    applyDataset(dataset.periods, dataset.entities);
+    const titled = applyImportMeta(dataset);
+    setMessages(warnings);
+    if (!titled) setAskTitle(true);
+  };
+
   const loadCsvFile = async (file: File) => {
     const text = await file.text();
     const result = parseCsvText(text);
     if (result.ok) {
-      applyDataset(result.dataset.periods, result.dataset.entities);
-      applyImportMeta(result.dataset);
-      setMessages(result.warnings);
+      handleImported(result.dataset, result.warnings);
     } else {
       // I dati precedenti restano intatti.
       setMessages(result.errors);
@@ -436,7 +471,8 @@ export function DataScreen({ openPaste, onPasteOpened }: { openPaste?: boolean; 
 
       {editing && <EntityEditSheet entity={editing} project={project} onClose={() => setEditingId(null)} />}
       {showPeriods && <PeriodsSheet project={project} onClose={() => setShowPeriods(false)} />}
-      {showPaste && <PasteSheet onClose={() => setShowPaste(false)} onWarnings={setMessages} />}
+      {showPaste && <PasteSheet onClose={() => setShowPaste(false)} onImported={handleImported} />}
+      {askTitle && <TitleSheet project={project} onClose={() => setAskTitle(false)} />}
     </div>
   );
 }

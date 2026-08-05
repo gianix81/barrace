@@ -94,17 +94,19 @@ function applyWizardMetaIfMatching(periods: string[]): boolean {
 /** Da chiamare dopo ogni import CSV riuscito. In ordine di priorità:
  *  1. righe "# titolo:" / "# metrica:" incluse nel CSV (cross-dispositivo)
  *  2. risposte del wizard se i periodi corrispondono
- *  Sempre: formato data dedotto dai periodi e numeri a unità singola. */
-export function applyImportMeta(dataset: ParsedDataset): void {
+ *  Sempre: formato data dedotto dai periodi e numeri a unità singola.
+ *  Ritorna true se il titolo è stato risolto: altrimenti la UI lo chiede. */
+export function applyImportMeta(dataset: ParsedDataset): boolean {
   const wizardApplied = applyWizardMetaIfMatching(dataset.periods);
   updateProject((p) => ({
     ...p,
     title: dataset.title?.trim() || p.title,
-    subtitle: dataset.subtitle?.trim() ?? (wizardApplied ? p.subtitle : p.subtitle),
+    subtitle: dataset.subtitle?.trim() ?? p.subtitle,
     config: {
       ...p.config,
       valueFormat: 'plain',
       dateFormat: detectDateFormat(dataset.periods),
     },
   }));
+  return !!dataset.title?.trim() || wizardApplied;
 }
