@@ -102,6 +102,7 @@ export function applyImportMeta(dataset: ParsedDataset): boolean {
     ...p,
     title: dataset.title?.trim() || p.title,
     subtitle: dataset.subtitle?.trim() ?? p.subtitle,
+    sources: dataset.sources?.trim() || p.sources,
     config: {
       ...p.config,
       valueFormat: 'plain',

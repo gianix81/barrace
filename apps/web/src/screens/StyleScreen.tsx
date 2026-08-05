@@ -1,6 +1,6 @@
 import type { ThemeName } from '@core/types.ts';
 import { THEMES } from '@core/theme.ts';
-import { useProject, setConfig, setTitle, setSubtitle } from '../state/project.ts';
+import { useProject, setConfig, setTitle, setSubtitle, setSources } from '../state/project.ts';
 
 export function StyleScreen() {
   const project = useProject();
@@ -15,6 +15,14 @@ export function StyleScreen() {
       <label className="field">
         <span>Sottotitolo</span>
         <input type="text" value={project.subtitle ?? ''} enterKeyHint="next" onChange={(e) => setSubtitle(e.target.value)} />
+      </label>
+      <label className="field">
+        <span>Fonti (in calce al video)</span>
+        <input
+          type="text" value={project.sources ?? ''} enterKeyHint="next"
+          placeholder="es. UNRAE, ACEA · stime 2025-2026"
+          onChange={(e) => setSources(e.target.value)}
+        />
       </label>
 
       <div className="field">

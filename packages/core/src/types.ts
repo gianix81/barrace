@@ -27,6 +27,8 @@ export interface RaceConfig {
 export interface Project {
   title: string;
   subtitle?: string;
+  /** Fonti dei dati, mostrate in piccolo in calce al grafico. */
+  sources?: string;
   periods: string[];
   entities: Entity[];
   config: RaceConfig;

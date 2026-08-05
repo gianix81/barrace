@@ -5,7 +5,7 @@ import { emptyEntities } from '@core/timeline.ts';
 import {
   useProject, addEntity, updateEntity, setEntityValue, removeEntity, duplicateEntity,
   moveEntity, moveEntityTo, addPeriod, removePeriod, renamePeriod, applyDataset,
-  loadSample, setProject, setTitle, setSubtitle,
+  loadSample, setProject, setTitle, setSubtitle, setSources,
 } from '../state/project.ts';
 import { parseCsvText, parseNumberCell, type ParsedDataset } from '../data/parseCsv.ts';
 import { applyImportMeta } from '../state/wizard.ts';
@@ -266,9 +266,17 @@ function TitleSheet({ project, onClose }: { project: Project; onClose: () => voi
       <label className="field">
         <span>Sottotitolo (la metrica)</span>
         <input
-          type="text" value={project.subtitle ?? ''} enterKeyHint="done"
+          type="text" value={project.subtitle ?? ''} enterKeyHint="next"
           placeholder="es. Visitatori annui"
           onChange={(e) => setSubtitle(e.target.value)}
+        />
+      </label>
+      <label className="field">
+        <span>Fonti (in calce al video)</span>
+        <input
+          type="text" value={project.sources ?? ''} enterKeyHint="done"
+          placeholder="es. Ministero della Cultura · stime"
+          onChange={(e) => setSources(e.target.value)}
         />
       </label>
       <button type="button" className="btn btn-primary" onClick={onClose}>Fatto</button>

@@ -46,6 +46,7 @@ export function sampleProject(): Project {
   return {
     title: 'I siti AI più visitati',
     subtitle: 'Visite mensili stimate · dati di esempio',
+    sources: 'dati di esempio generati',
     periods,
     entities,
     config: {

@@ -85,6 +85,10 @@ export function setSubtitle(subtitle: string): void {
   updateProject((p) => ({ ...p, subtitle }));
 }
 
+export function setSources(sources: string): void {
+  updateProject((p) => ({ ...p, sources: sources || undefined }));
+}
+
 export function addEntity(): string {
   const id = uid();
   updateProject((p) => ({

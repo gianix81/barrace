@@ -5,10 +5,11 @@ import { uid } from '../state/project.ts';
 export interface ParsedDataset {
   periods: string[];
   entities: Entity[];
-  /** Da righe "# titolo:" / "# metrica:" nel CSV: portano il contesto
-   *  dentro il file, su qualunque dispositivo si incolli. */
+  /** Da righe "# titolo:" / "# metrica:" / "# fonti:" nel CSV: portano il
+   *  contesto dentro il file, su qualunque dispositivo si incolli. */
   title?: string;
   subtitle?: string;
+  sources?: string;
 }
 
 export type CsvResult =
@@ -34,11 +35,12 @@ export function extractCsv(text: string): string {
   return out.join('\n');
 }
 
-/** Consuma le righe meta iniziali "# titolo: …" / "# metrica: …". */
-function extractMeta(text: string): { csv: string; title?: string; subtitle?: string } {
+/** Consuma le righe meta iniziali "# titolo: …" / "# metrica: …" / "# fonti: …". */
+function extractMeta(text: string): { csv: string; title?: string; subtitle?: string; sources?: string } {
   const lines = text.split(/\r?\n/);
   let title: string | undefined;
   let subtitle: string | undefined;
+  let sources: string | undefined;
   let i = 0;
   for (; i < lines.length; i++) {
     const m = lines[i].match(/^\s*#\s*([^:]+):\s*(.+)$/);
@@ -46,8 +48,9 @@ function extractMeta(text: string): { csv: string; title?: string; subtitle?: st
     const key = m[1].trim().toLowerCase();
     if (key === 'titolo' || key === 'title') title = m[2].trim();
     else if (key === 'metrica' || key === 'metric' || key === 'sottotitolo') subtitle = m[2].trim();
+    else if (key === 'fonti' || key === 'fonte' || key === 'sources' || key === 'source') sources = m[2].trim();
   }
-  return { csv: lines.slice(i).join('\n'), title, subtitle };
+  return { csv: lines.slice(i).join('\n'), title, subtitle, sources };
 }
 
 /** Parsing numerico robusto: separatori delle migliaia (. , spazi), decimali
@@ -106,8 +109,11 @@ export function parseCsvText(text: string): CsvResult {
   const header = rows[0].map((h) => h.trim());
   const isLong = findCol(header, 'period') >= 0 && findCol(header, 'value') >= 0;
   const result = isLong ? parseLong(header, rows) : parseWide(header, rows);
-  if (result.ok && (meta.title || meta.subtitle)) {
-    return { ...result, dataset: { ...result.dataset, title: meta.title, subtitle: meta.subtitle } };
+  if (result.ok && (meta.title || meta.subtitle || meta.sources)) {
+    return {
+      ...result,
+      dataset: { ...result.dataset, title: meta.title, subtitle: meta.subtitle, sources: meta.sources },
+    };
   }
   return result;
 }

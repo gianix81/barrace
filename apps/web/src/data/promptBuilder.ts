@@ -104,10 +104,11 @@ IMMAGINI E COLORI
 - Colonna color: colore principale del brand in esadecimale #RRGGBB. Se incerto, lascia vuoto.
 
 FORMATO DI OUTPUT — OBBLIGATORIO
-Rispondi con UN SOLO blocco di codice csv e nient'altro al suo interno. Le prime TRE righe devono essere ESATTAMENTE queste (le righe # portano titolo e metrica dentro il file):
+Rispondi con UN SOLO blocco di codice csv e nient'altro al suo interno. Le prime QUATTRO righe devono essere ESATTAMENTE così (le righe # portano titolo, metrica e fonti dentro il file):
 
 # titolo: ${a.topic.trim()}
 # metrica: ${a.metric.trim()}
+# fonti: <compila tu: le fonti principali separate da virgola, es. "UNRAE, ACEA" — aggiungi "stime" se parte dei valori è stimata; se ti sei basato solo su ricerche generali scrivi "ricerche web, stime">
 ${header}
 
 - Numeri interi senza separatori delle migliaia (scrivi 1219605293, non 1.219.605.293); eventuali decimali con il punto.
@@ -116,7 +117,7 @@ ${header}
 
 CONTROLLO FINALE — prima di rispondere verifica, una per una:
 1. I valori sono ${a.cumulative ? 'CUMULATIVI (mai decrescenti per la stessa voce)' : `del singolo ${unit} (NON cumulati)`}?
-2. Le prime tre righe del blocco sono esattamente quelle richieste (# titolo, # metrica, intestazione)?
+2. Le prime quattro righe del blocco sono esattamente quelle richieste (# titolo, # metrica, # fonti, intestazione)?
 3. Ogni riga ha esattamente ${periods.length + 3} campi?
 
 Dopo il blocco di codice, aggiungi al massimo 5 righe: le fonti principali usate e quali serie contengono valori stimati.`;
