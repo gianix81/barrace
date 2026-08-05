@@ -54,6 +54,7 @@ export function applyWizardMetaIfMatching(periods: string[]): boolean {
       ...p.config,
       topN: answers.topN,
       dateFormat: DATE_FORMAT[answers.granularity],
+      valueFormat: 'plain',   // numeri a unità singola (1.234.567), non compattati
     },
   }));
   return true;

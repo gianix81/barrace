@@ -9,8 +9,8 @@ export const LOGICAL_WIDTH = 1080;
 const M = 48;               // margine esterno
 const HEADER_TOP = 66;
 const HEADER_H = 180;       // zona alta riservata
-const LABEL_W = 210;        // colonna nomi a sinistra
-const VALUE_RESERVE = 175;  // spazio a destra per logo sporgente + valore
+const LABEL_W = 240;        // colonna nomi a sinistra (fino a due righe)
+const VALUE_RESERVE = 230;  // spazio a destra per logo sporgente + valore intero
 
 /** roundRect scritto a mano: ctx.roundRect non è garantito su tutti gli host. */
 function roundRectPath(ctx: CanvasLike, x: number, y: number, w: number, h: number, r: number): void {
@@ -183,23 +183,28 @@ function drawBar(
   const endX = barX + width;
   const cy = y + barH / 2;
 
-  // Nome, a sinistra della barra
+  // Nome, a sinistra della barra: fino a due righe, così i nomi lunghi
+  // restano leggibili per intero invece di rimpicciolirsi e troncarsi.
   ctx.save();
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
-  let nameSize = Math.max(20, Math.min(32, rowH * 0.23));
-  let name = bar.name;
-  ctx.font = fontString(700, nameSize, deps.fonts.body);
-  while (nameSize > 20 && ctx.measureText(name).width > LABEL_W) {
-    nameSize -= 1;
+  let nameSize = Math.max(19, Math.min(29, rowH * 0.21));
+  let lines: string[] = [bar.name];
+  for (; nameSize >= 17; nameSize -= 1) {
     ctx.font = fontString(700, nameSize, deps.fonts.body);
+    lines = wrapLines(ctx, bar.name, LABEL_W);
+    if (lines.length <= 2 && lines.every((l) => ctx.measureText(l).width <= LABEL_W)) break;
   }
-  if (ctx.measureText(name).width > LABEL_W) {
-    while (name.length > 2 && ctx.measureText(name + '…').width > LABEL_W) name = name.slice(0, -1);
-    name += '…';
+  if (lines.length > 2) {
+    lines = lines.slice(0, 2);
+    let last = lines[1];
+    while (last.length > 1 && ctx.measureText(last + '…').width > LABEL_W) last = last.slice(0, -1);
+    lines[1] = last + '…';
   }
+  const nameLineH = nameSize * 1.12;
+  const nameY0 = cy - ((lines.length - 1) * nameLineH) / 2;
   ctx.fillStyle = theme.text;
-  ctx.fillText(name, barX - 18, cy);
+  lines.forEach((l, i) => ctx.fillText(l, barX - 18, nameY0 + i * nameLineH));
   ctx.restore();
 
   // Logo: cerchio in fondo alla barra

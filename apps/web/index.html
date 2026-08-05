@@ -15,6 +15,23 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Rete di sicurezza: un errore fatale al caricamento mostra il messaggio
+      // invece di lasciare lo schermo nero (indispensabile per il debug mobile).
+      (function () {
+        function showFatal(msg) {
+          var root = document.getElementById('root');
+          if (root && root.childElementCount > 0) return;
+          var d = document.getElementById('fatal-error') || document.createElement('div');
+          d.id = 'fatal-error';
+          d.style.cssText = 'position:fixed;inset:0;background:#0d1017;color:#ff9d9d;font:14px/1.6 system-ui;padding:28px;z-index:999;white-space:pre-wrap;overflow:auto;';
+          d.textContent = 'Errore di caricamento:\n' + msg + '\n\nRicarica la pagina. Se il problema resta, svuota i dati del sito dalle impostazioni del browser.';
+          document.body.appendChild(d);
+        }
+        window.addEventListener('error', function (e) { showFatal(e.message || 'errore sconosciuto'); });
+        window.addEventListener('unhandledrejection', function (e) { showFatal(String(e.reason || 'promise rifiutata')); });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
