@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dist-single/
+apps/server/out/
+barrace-studio.html
+*.log
+.DS_Store

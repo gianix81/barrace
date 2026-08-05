@@ -1,0 +1,20 @@
+{
+  "name": "barrace-studio",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/core",
+    "apps/web",
+    "apps/server"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "render": "node apps/server/src/cli.ts",
+    "build:single": "node scripts/build-single.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  }
+}

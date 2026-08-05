@@ -1,0 +1,103 @@
+/** Costruzione del prompt di ricerca per l'LLM dell'utente.
+ *  Obiettivo: fargli produrre ESATTAMENTE il CSV wide che l'app importa,
+ *  con intestazioni dei periodi già enumerate (niente ambiguità). */
+
+export type Granularity = 'annuale' | 'trimestrale' | 'mensile' | 'settimanale';
+
+export interface WizardAnswers {
+  topic: string;        // argomento della classifica
+  metric: string;       // tipo di dati da estrarre
+  startYear: number;
+  endYear: number;
+  granularity: Granularity;
+  cumulative: boolean;  // progressivi (cumulativi) vs valori del periodo
+  topN: number;
+}
+
+export const DEFAULT_ANSWERS: WizardAnswers = {
+  topic: '',
+  metric: '',
+  startYear: new Date().getFullYear() - 5,
+  endYear: new Date().getFullYear(),
+  granularity: 'annuale',
+  cumulative: false,
+  topN: 10,
+};
+
+/** Enumera le etichette dei periodi: sono le intestazioni del CSV. */
+export function buildPeriods(a: Pick<WizardAnswers, 'startYear' | 'endYear' | 'granularity'>): string[] {
+  const from = Math.min(a.startYear, a.endYear);
+  const to = Math.max(a.startYear, a.endYear);
+  const periods: string[] = [];
+  for (let y = from; y <= to; y++) {
+    switch (a.granularity) {
+      case 'annuale':
+        periods.push(String(y));
+        break;
+      case 'trimestrale':
+        for (let q = 1; q <= 4; q++) periods.push(`${y}-T${q}`);
+        break;
+      case 'mensile':
+        for (let m = 1; m <= 12; m++) periods.push(`${y}-${String(m).padStart(2, '0')}`);
+        break;
+      case 'settimanale':
+        for (let w = 1; w <= 52; w++) periods.push(`${y}-S${String(w).padStart(2, '0')}`);
+        break;
+    }
+  }
+  return periods;
+}
+
+const GRANULARITY_LABEL: Record<Granularity, string> = {
+  annuale: 'annuale (un valore per anno)',
+  trimestrale: 'trimestrale (un valore per trimestre)',
+  mensile: 'mensile (un valore per mese)',
+  settimanale: 'settimanale (un valore per settimana)',
+};
+
+export function buildPrompt(a: WizardAnswers): string {
+  const periods = buildPeriods(a);
+  const header = `name,image,color,${periods.join(',')}`;
+  const maxRows = a.topN + 3;
+  const valueMode = a.cumulative
+    ? `PROGRESSIVI (cumulativi): ogni valore è il totale accumulato fino a quel periodo compreso, quindi per una stessa voce i valori non possono mai diminuire nel tempo.`
+    : `DEL PERIODO: ogni valore si riferisce solo a quel periodo (non cumulare).`;
+
+  return `Sei un analista dati meticoloso. Costruisci il dataset per una bar chart race (classifica animata nel tempo) da importare in BarRace Studio.
+
+ARGOMENTO
+${a.topic.trim()}
+
+METRICA
+${a.metric.trim()} — usa la STESSA unità di misura per tutte le voci e tutti i periodi.
+
+PERIODO E GRANULARITÀ
+Dal ${Math.min(a.startYear, a.endYear)} al ${Math.max(a.startYear, a.endYear)}, granularità ${GRANULARITY_LABEL[a.granularity]}: ${periods.length} periodi in totale, dal primo (${periods[0]}) all'ultimo (${periods[periods.length - 1]}).
+
+TIPO DI VALORI
+${valueMode}
+
+CLASSIFICA
+Il grafico mostra le prime ${a.topN} voci. Includi fino a ${maxRows} voci totali, così chi entra o esce dalla classifica nel corso del tempo è coperto. Scegli le voci più rilevanti sull'intero periodo, non solo sull'ultimo.
+
+REGOLE SUI DATI
+1. Usa dati reali e verificabili (report ufficiali, bilanci, fonti di settore). Dove servono stime, rendile coerenti tra loro nel tempo e segnalale DOPO il CSV, mai dentro.
+2. Copri OGNI periodo per ogni voce: o un numero o cella vuota. Interpola in modo plausibile solo tra due dati noti della stessa fonte.
+3. Se una voce non esiste ancora o non ha dati in un periodo, lascia la cella VUOTA. Non scrivere 0: vuoto = assente, 0 = valore reale.
+4. Niente unità miste (es. utenti e download nella stessa colonna) e niente cambi di definizione a metà serie.
+
+IMMAGINI E COLORI
+- Colonna image: URL DIRETTO a un file immagine del logo (png o jpg), pubblicamente accessibile senza login. Preferisci Wikimedia Commons (il link "Original file" di upload.wikimedia.org) o il CDN ufficiale del brand. L'URL deve puntare al file, non a una pagina HTML. Se non trovi un URL affidabile, lascia la cella vuota.
+- Colonna color: colore principale del brand in esadecimale #RRGGBB. Se incerto, lascia vuoto.
+
+FORMATO DI OUTPUT — OBBLIGATORIO
+Rispondi con UN SOLO blocco di codice csv e nient'altro al suo interno. Prima riga, ESATTAMENTE questa intestazione:
+
+${header}
+
+- Numeri interi senza separatori delle migliaia (scrivi 1219605293, non 1.219.605.293); eventuali decimali con il punto.
+- Un record per riga, niente righe vuote, niente commenti nel CSV.
+- Se un nome contiene virgole, racchiudilo tra virgolette doppie.
+
+Dopo il blocco di codice, aggiungi al massimo 5 righe: le fonti principali usate e quali serie contengono valori stimati.`;
+}
