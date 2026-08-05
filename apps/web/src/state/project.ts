@@ -10,12 +10,22 @@ function isValidProject(p: unknown): p is Project {
   return typeof o.title === 'string' && Array.isArray(o.periods) && Array.isArray(o.entities) && !!o.config;
 }
 
+// Migrazione una-tantum: i progetti salvati prima del cambio di default
+// passano ai numeri a unità singola (1.234.567 invece di 1,2 Mrd).
+const MIGRATE_PLAIN = 'barrace:migrated-plain-v1';
+
 function load(): Project {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const parsed: unknown = JSON.parse(raw);
-      if (isValidProject(parsed)) return parsed;
+      if (isValidProject(parsed)) {
+        if (!localStorage.getItem(MIGRATE_PLAIN)) {
+          localStorage.setItem(MIGRATE_PLAIN, '1');
+          return { ...parsed, config: { ...parsed.config, valueFormat: 'plain' } };
+        }
+        return parsed;
+      }
     }
   } catch { /* localStorage corrotto o assente */ }
   return sampleProject();

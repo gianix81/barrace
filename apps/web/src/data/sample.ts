@@ -55,7 +55,7 @@ export function sampleProject(): Project {
       secondsPerPeriod: 0.6,
       holdLastSeconds: 2.5,
       topN: 8,
-      valueFormat: 'compact',
+      valueFormat: 'plain',
       dateFormat: 'monthYear',
       theme: 'midnight',
       showProgressBar: true,

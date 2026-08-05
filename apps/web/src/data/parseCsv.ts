@@ -5,6 +5,10 @@ import { uid } from '../state/project.ts';
 export interface ParsedDataset {
   periods: string[];
   entities: Entity[];
+  /** Da righe "# titolo:" / "# metrica:" nel CSV: portano il contesto
+   *  dentro il file, su qualunque dispositivo si incolli. */
+  title?: string;
+  subtitle?: string;
 }
 
 export type CsvResult =
@@ -17,7 +21,10 @@ export function extractCsv(text: string): string {
   const fence = text.match(/```[a-z]*\s*\r?\n([\s\S]*?)```/i);
   const body = fence ? fence[1] : text;
   const lines = body.split(/\r?\n/);
-  const start = lines.findIndex((l) => /^\s*"?name"?\s*[,;]/i.test(l));
+  // Il blocco inizia alle righe meta "# …" oppure all'intestazione name,…
+  let start = lines.findIndex((l) => /^\s*#/.test(l));
+  const headerAt = lines.findIndex((l) => /^\s*"?name"?\s*[,;]/i.test(l));
+  if (start < 0 || (headerAt >= 0 && headerAt < start)) start = headerAt;
   if (start < 0) return body.trim();
   const out: string[] = [];
   for (let i = start; i < lines.length; i++) {
@@ -25,6 +32,22 @@ export function extractCsv(text: string): string {
     out.push(lines[i]);
   }
   return out.join('\n');
+}
+
+/** Consuma le righe meta iniziali "# titolo: …" / "# metrica: …". */
+function extractMeta(text: string): { csv: string; title?: string; subtitle?: string } {
+  const lines = text.split(/\r?\n/);
+  let title: string | undefined;
+  let subtitle: string | undefined;
+  let i = 0;
+  for (; i < lines.length; i++) {
+    const m = lines[i].match(/^\s*#\s*([^:]+):\s*(.+)$/);
+    if (!m) break;
+    const key = m[1].trim().toLowerCase();
+    if (key === 'titolo' || key === 'title') title = m[2].trim();
+    else if (key === 'metrica' || key === 'metric' || key === 'sottotitolo') subtitle = m[2].trim();
+  }
+  return { csv: lines.slice(i).join('\n'), title, subtitle };
 }
 
 /** Parsing numerico robusto: separatori delle migliaia (. , spazi), decimali
@@ -68,7 +91,8 @@ function findCol(headers: string[], name: string): number {
 
 /** Auto-detect: colonne letterali `period` e `value` → long; altrimenti → wide. */
 export function parseCsvText(text: string): CsvResult {
-  const res = Papa.parse<string[]>(extractCsv(text.trim()), { skipEmptyLines: 'greedy' });
+  const meta = extractMeta(extractCsv(text.trim()));
+  const res = Papa.parse<string[]>(meta.csv, { skipEmptyLines: 'greedy' });
   const errors: string[] = [];
   for (const e of res.errors) {
     errors.push(`Riga ${e.row != null ? e.row + 1 : '?'}: ${e.message}`);
@@ -81,7 +105,11 @@ export function parseCsvText(text: string): CsvResult {
 
   const header = rows[0].map((h) => h.trim());
   const isLong = findCol(header, 'period') >= 0 && findCol(header, 'value') >= 0;
-  return isLong ? parseLong(header, rows) : parseWide(header, rows);
+  const result = isLong ? parseLong(header, rows) : parseWide(header, rows);
+  if (result.ok && (meta.title || meta.subtitle)) {
+    return { ...result, dataset: { ...result.dataset, title: meta.title, subtitle: meta.subtitle } };
+  }
+  return result;
 }
 
 function parseWide(header: string[], rows: string[][]): CsvResult {

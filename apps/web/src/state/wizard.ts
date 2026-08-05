@@ -1,12 +1,36 @@
 import { DEFAULT_ANSWERS, buildPeriods, type WizardAnswers, type Granularity } from '../data/promptBuilder.ts';
+import type { ParsedDataset } from '../data/parseCsv.ts';
 import { updateProject } from './project.ts';
 
-/** Risposte del wizard Ricerca, a livello modulo: sopravvivono al cambio di
- *  tab e permettono di riconoscere il CSV di ritorno dall'LLM. */
+/** Risposte del wizard Ricerca, persistite in localStorage: sopravvivono a
+ *  cambio di tab, reload e sessioni successive sullo stesso dispositivo. */
 
-let answers: WizardAnswers = { ...DEFAULT_ANSWERS };
+const KEY = 'barrace:wizard:v1';
+
+interface Stored {
+  answers: WizardAnswers;
+  promptGenerated: boolean;
+}
+
+function loadStored(): Stored {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Stored;
+      if (parsed && parsed.answers) return parsed;
+    }
+  } catch { /* storage assente o corrotto */ }
+  return { answers: { ...DEFAULT_ANSWERS }, promptGenerated: false };
+}
+
+const stored = loadStored();
+let answers: WizardAnswers = stored.answers;
+let promptGenerated = stored.promptGenerated;
 let step = 0;
-let promptGenerated = false;
+
+function persist(): void {
+  try { localStorage.setItem(KEY, JSON.stringify({ answers, promptGenerated })); } catch { /* pieno */ }
+}
 
 export function getWizardAnswers(): WizardAnswers {
   return answers;
@@ -14,6 +38,7 @@ export function getWizardAnswers(): WizardAnswers {
 
 export function setWizardAnswers(next: WizardAnswers): void {
   answers = next;
+  persist();
 }
 
 export function getWizardStep(): number {
@@ -26,6 +51,7 @@ export function setWizardStep(s: number): void {
 
 export function markPromptGenerated(): void {
   promptGenerated = true;
+  persist();
 }
 
 const DATE_FORMAT: Record<Granularity, 'raw' | 'monthYear' | 'year'> = {
@@ -35,10 +61,16 @@ const DATE_FORMAT: Record<Granularity, 'raw' | 'monthYear' | 'year'> = {
   settimanale: 'raw',
 };
 
-/** Se i periodi importati corrispondono a quelli chiesti dal wizard, il CSV è
- *  la risposta dell'LLM: titolo, sottotitolo, topN e formato data si allineano
- *  da soli alle risposte date. */
-export function applyWizardMetaIfMatching(periods: string[]): boolean {
+/** Formato data dedotto dalla forma stessa dei periodi importati:
+ *  funziona anche se il prompt è stato generato su un altro dispositivo. */
+export function detectDateFormat(periods: string[]): 'raw' | 'monthYear' | 'year' {
+  if (periods.length === 0) return 'raw';
+  if (periods.every((p) => /^\d{4}$/.test(p.trim()))) return 'year';
+  if (periods.every((p) => /^\d{4}[-/.]\d{1,2}$/.test(p.trim()))) return 'monthYear';
+  return 'raw';
+}
+
+function applyWizardMetaIfMatching(periods: string[]): boolean {
   if (!promptGenerated || !answers.topic.trim() || periods.length === 0) return false;
   const expected = buildPeriods(answers);
   const matches =
@@ -54,8 +86,25 @@ export function applyWizardMetaIfMatching(periods: string[]): boolean {
       ...p.config,
       topN: answers.topN,
       dateFormat: DATE_FORMAT[answers.granularity],
-      valueFormat: 'plain',   // numeri a unità singola (1.234.567), non compattati
     },
   }));
   return true;
+}
+
+/** Da chiamare dopo ogni import CSV riuscito. In ordine di priorità:
+ *  1. righe "# titolo:" / "# metrica:" incluse nel CSV (cross-dispositivo)
+ *  2. risposte del wizard se i periodi corrispondono
+ *  Sempre: formato data dedotto dai periodi e numeri a unità singola. */
+export function applyImportMeta(dataset: ParsedDataset): void {
+  const wizardApplied = applyWizardMetaIfMatching(dataset.periods);
+  updateProject((p) => ({
+    ...p,
+    title: dataset.title?.trim() || p.title,
+    subtitle: dataset.subtitle?.trim() ?? (wizardApplied ? p.subtitle : p.subtitle),
+    config: {
+      ...p.config,
+      valueFormat: 'plain',
+      dateFormat: detectDateFormat(dataset.periods),
+    },
+  }));
 }

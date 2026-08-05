@@ -91,8 +91,10 @@ IMMAGINI E COLORI
 - Colonna color: colore principale del brand in esadecimale #RRGGBB. Se incerto, lascia vuoto.
 
 FORMATO DI OUTPUT — OBBLIGATORIO
-Rispondi con UN SOLO blocco di codice csv e nient'altro al suo interno. Prima riga, ESATTAMENTE questa intestazione:
+Rispondi con UN SOLO blocco di codice csv e nient'altro al suo interno. Le prime TRE righe devono essere ESATTAMENTE queste (le righe # portano titolo e metrica dentro il file):
 
+# titolo: ${a.topic.trim()}
+# metrica: ${a.metric.trim()}
 ${header}
 
 - Numeri interi senza separatori delle migliaia (scrivi 1219605293, non 1.219.605.293); eventuali decimali con il punto.
