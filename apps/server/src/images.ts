@@ -68,9 +68,22 @@ export interface FetchedImage {
   mime: string;
 }
 
+/** Gli LLM inventano percorsi hash upload.wikimedia.org: se l'URL fallisce,
+ *  si ritenta con Special:FilePath sul nome file (risolve per nome, senza hash). */
+function wikimediaRescueUrl(rawUrl: string): string | null {
+  const m = rawUrl.match(/^https?:\/\/upload\.wikimedia\.org\/wikipedia\/[^/]+\/(?:thumb\/)?(?:[0-9a-f]\/[0-9a-f]{2}\/)?([^/?#]+)/i);
+  if (!m) return null;
+  // width=640: thumbnail sotto il limite di 5MB, più che sufficiente per il logo
+  try {
+    return 'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(decodeURIComponent(m[1])) + '?width=640';
+  } catch {
+    return 'https://commons.wikimedia.org/wiki/Special:FilePath/' + m[1] + '?width=640';
+  }
+}
+
 /** Scarica un'immagine remota con timeout, limite 5MB, MIME image/*,
  *  redirect controllati hop-per-hop e cache su disco per hash(url). */
-export async function fetchRemoteImage(rawUrl: string): Promise<FetchedImage> {
+export async function fetchRemoteImage(rawUrl: string, allowRescue = true): Promise<FetchedImage> {
   const key = sha1(rawUrl);
   const binPath = path.join(CACHE_DIR, key + '.bin');
   const metaPath = path.join(CACHE_DIR, key + '.json');
@@ -81,32 +94,38 @@ export async function fetchRemoteImage(rawUrl: string): Promise<FetchedImage> {
     }
   } catch { /* cache miss */ }
 
-  let current = rawUrl;
-  for (let hop = 0; hop < 4; hop++) {
-    const url = await assertSafeUrl(current);
-    const res = await fetch(url, {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      headers: { accept: 'image/*,*/*;q=0.5', 'user-agent': 'barrace-studio/1.0' },
-    });
-    if (res.status >= 300 && res.status < 400) {
-      const loc = res.headers.get('location');
-      if (!loc) throw new Error(`Redirect senza Location da ${current}`);
-      current = new URL(loc, url).href;
-      continue;
+  try {
+    let current = rawUrl;
+    for (let hop = 0; hop < 4; hop++) {
+      const url = await assertSafeUrl(current);
+      const res = await fetch(url, {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        headers: { accept: 'image/*,*/*;q=0.5', 'user-agent': 'barrace-studio/1.0' },
+      });
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get('location');
+        if (!loc) throw new Error(`Redirect senza Location da ${current}`);
+        current = new URL(loc, url).href;
+        continue;
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status} per ${current}`);
+      const mime = (res.headers.get('content-type') ?? '').split(';')[0].trim();
+      if (!mime.startsWith('image/')) throw new Error(`Non è un'immagine (${mime || 'tipo sconosciuto'}): ${current}`);
+      const len = Number(res.headers.get('content-length') ?? 0);
+      if (len > MAX_BYTES) throw new Error(`Immagine oltre 5MB: ${current}`);
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length > MAX_BYTES) throw new Error(`Immagine oltre 5MB: ${current}`);
+      fs.writeFileSync(binPath, buf);
+      fs.writeFileSync(metaPath, JSON.stringify({ mime, ts: Date.now() }));
+      return { buf, mime };
     }
-    if (!res.ok) throw new Error(`HTTP ${res.status} per ${current}`);
-    const mime = (res.headers.get('content-type') ?? '').split(';')[0].trim();
-    if (!mime.startsWith('image/')) throw new Error(`Non è un'immagine (${mime || 'tipo sconosciuto'}): ${current}`);
-    const len = Number(res.headers.get('content-length') ?? 0);
-    if (len > MAX_BYTES) throw new Error(`Immagine oltre 5MB: ${current}`);
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > MAX_BYTES) throw new Error(`Immagine oltre 5MB: ${current}`);
-    fs.writeFileSync(binPath, buf);
-    fs.writeFileSync(metaPath, JSON.stringify({ mime, ts: Date.now() }));
-    return { buf, mime };
+    throw new Error(`Troppi redirect per ${rawUrl}`);
+  } catch (err) {
+    const rescue = allowRescue ? wikimediaRescueUrl(rawUrl) : null;
+    if (rescue && rescue !== rawUrl) return fetchRemoteImage(rescue, false);
+    throw err;
   }
-  throw new Error(`Troppi redirect per ${rawUrl}`);
 }
 
 // ------------------------------------------------------------------- blobs

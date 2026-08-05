@@ -39,6 +39,46 @@ async function assertSafeUrl(raw) {
   return url;
 }
 
+// Gli LLM inventano percorsi hash upload.wikimedia.org: se l'URL fallisce,
+// si ritenta con Special:FilePath sul nome file (risolve per nome, senza hash).
+function wikimediaRescueUrl(rawUrl) {
+  const m = rawUrl.match(/^https?:\/\/upload\.wikimedia\.org\/wikipedia\/[^/]+\/(?:thumb\/)?(?:[0-9a-f]\/[0-9a-f]{2}\/)?([^/?#]+)/i);
+  if (!m) return null;
+  // width=640: thumbnail sotto il limite di 5MB, più che sufficiente per il logo
+  try {
+    return 'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(decodeURIComponent(m[1])) + '?width=640';
+  } catch {
+    return 'https://commons.wikimedia.org/wiki/Special:FilePath/' + m[1] + '?width=640';
+  }
+}
+
+async function fetchImage(raw) {
+  let current = raw;
+  for (let hop = 0; hop < 4; hop++) {
+    const url = await assertSafeUrl(current);
+    const upstream = await fetch(url, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      headers: { accept: 'image/*,*/*;q=0.5', 'user-agent': 'barrace-studio/1.0' },
+    });
+    if (upstream.status >= 300 && upstream.status < 400) {
+      const loc = upstream.headers.get('location');
+      if (!loc) throw new Error(`Redirect senza Location da ${current}`);
+      current = new URL(loc, url).href;
+      continue;
+    }
+    if (!upstream.ok) throw new Error(`HTTP ${upstream.status} per ${current}`);
+    const mime = (upstream.headers.get('content-type') ?? '').split(';')[0].trim();
+    if (!mime.startsWith('image/')) throw new Error(`Non è un'immagine (${mime || 'tipo sconosciuto'})`);
+    const len = Number(upstream.headers.get('content-length') ?? 0);
+    if (len > MAX_BYTES) throw new Error('Immagine oltre 5MB');
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    if (buf.length > MAX_BYTES) throw new Error('Immagine oltre 5MB');
+    return { buf, mime };
+  }
+  throw new Error('Troppi redirect');
+}
+
 export default async function handler(req, res) {
   const raw = String(req.query.url ?? '');
   if (!raw) {
@@ -46,34 +86,18 @@ export default async function handler(req, res) {
     return;
   }
   try {
-    let current = raw;
-    for (let hop = 0; hop < 4; hop++) {
-      const url = await assertSafeUrl(current);
-      const upstream = await fetch(url, {
-        redirect: 'manual',
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-        headers: { accept: 'image/*,*/*;q=0.5', 'user-agent': 'barrace-studio/1.0' },
-      });
-      if (upstream.status >= 300 && upstream.status < 400) {
-        const loc = upstream.headers.get('location');
-        if (!loc) throw new Error(`Redirect senza Location da ${current}`);
-        current = new URL(loc, url).href;
-        continue;
-      }
-      if (!upstream.ok) throw new Error(`HTTP ${upstream.status} per ${current}`);
-      const mime = (upstream.headers.get('content-type') ?? '').split(';')[0].trim();
-      if (!mime.startsWith('image/')) throw new Error(`Non è un'immagine (${mime || 'tipo sconosciuto'})`);
-      const len = Number(upstream.headers.get('content-length') ?? 0);
-      if (len > MAX_BYTES) throw new Error('Immagine oltre 5MB');
-      const buf = Buffer.from(await upstream.arrayBuffer());
-      if (buf.length > MAX_BYTES) throw new Error('Immagine oltre 5MB');
-      res.setHeader('Content-Type', mime);
-      res.setHeader('Access-Control-Allow-Origin', '*');
-      res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=86400');
-      res.status(200).send(buf);
-      return;
+    let result;
+    try {
+      result = await fetchImage(raw);
+    } catch (err) {
+      const rescue = wikimediaRescueUrl(raw);
+      if (rescue && rescue !== raw) result = await fetchImage(rescue);
+      else throw err;
     }
-    throw new Error('Troppi redirect');
+    res.setHeader('Content-Type', result.mime);
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=86400');
+    res.status(200).send(result.buf);
   } catch (err) {
     res.status(422).json({ error: err.message });
   }

@@ -87,7 +87,10 @@ REGOLE SUI DATI
 4. Niente unità miste (es. utenti e download nella stessa colonna) e niente cambi di definizione a metà serie.
 
 IMMAGINI E COLORI
-- Colonna image: URL DIRETTO a un file immagine del logo (png o jpg), pubblicamente accessibile senza login. Preferisci Wikimedia Commons (il link "Original file" di upload.wikimedia.org) o il CDN ufficiale del brand. L'URL deve puntare al file, non a una pagina HTML. Se non trovi un URL affidabile, lascia la cella vuota.
+- Colonna image: SOLO se conosci il nome ESATTO di un file esistente su Wikimedia Commons, usa il formato:
+  https://commons.wikimedia.org/wiki/Special:FilePath/Nome_esatto_del_file.jpg
+  NON costruire mai URL upload.wikimedia.org con percorsi hash (/x/xy/…): risultano quasi sempre inventati e rotti.
+  Nel dubbio lascia la cella VUOTA: l'app cercherà da sola un'immagine adatta su Wikipedia in base al nome della voce.
 - Colonna color: colore principale del brand in esadecimale #RRGGBB. Se incerto, lascia vuoto.
 
 FORMATO DI OUTPUT — OBBLIGATORIO

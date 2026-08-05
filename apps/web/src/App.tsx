@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Stage } from './components/Stage.tsx';
+import { startImageRescue } from './data/imageRescue.ts';
 import { TabBar, type TabId } from './components/TabBar.tsx';
 import { DataScreen } from './screens/DataScreen.tsx';
 import { StyleScreen } from './screens/StyleScreen.tsx';
@@ -10,6 +11,9 @@ export function App() {
   const [tab, setTab] = useState<TabId>('data');
   // Il wizard può chiedere di aprire direttamente "Incolla dati" nella tab Dati.
   const [pastePending, setPastePending] = useState(false);
+
+  // Immagini mancanti o rotte: ricerca automatica su Wikipedia per nome.
+  useEffect(() => startImageRescue(), []);
 
   return (
     <div className="app">
