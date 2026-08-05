@@ -10,21 +10,38 @@ const attempted = new Set<string>();
 let running = false;
 let started = false;
 
+interface WikiSearchPage {
+  index?: number;
+  thumbnail?: { source?: string };
+}
+
+/** Ricerca full-text di Wikipedia (it → en): trova l'articolo giusto anche se
+ *  il nome della voce non coincide alla lettera col titolo della pagina. */
 async function wikiImageFor(name: string): Promise<string | null> {
+  const term = name.trim();
   for (const lang of ['it', 'en']) {
     try {
-      const res = await fetch(
-        `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(name.trim())}`,
-        { headers: { accept: 'application/json' } },
-      );
+      const params = new URLSearchParams({
+        action: 'query',
+        generator: 'search',
+        gsrsearch: term,
+        gsrlimit: '3',
+        gsrnamespace: '0',
+        prop: 'pageimages',
+        piprop: 'thumbnail',
+        pithumbsize: '480',
+        format: 'json',
+        origin: '*',
+      });
+      const res = await fetch(`https://${lang}.wikipedia.org/w/api.php?${params.toString()}`);
       if (!res.ok) continue;
-      const data = (await res.json()) as {
-        thumbnail?: { source?: string };
-        originalimage?: { source?: string };
-      };
-      const src = data.thumbnail?.source ?? data.originalimage?.source;
-      if (src) return src;
-    } catch { /* rete assente o CORS: si riproverà con la lingua successiva */ }
+      const data = (await res.json()) as { query?: { pages?: Record<string, WikiSearchPage> } };
+      const pages = Object.values(data.query?.pages ?? {})
+        .sort((a, b) => (a.index ?? 99) - (b.index ?? 99));
+      for (const page of pages) {
+        if (page.thumbnail?.source) return page.thumbnail.source;
+      }
+    } catch { /* rete assente: si riproverà con la lingua successiva */ }
   }
   return null;
 }

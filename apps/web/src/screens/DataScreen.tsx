@@ -373,13 +373,13 @@ export function DataScreen({ openPaste, onPasteOpened }: { openPaste?: boolean; 
       )}
       {failedInUse.length > 0 && (
         <div className="banner banner-warn">
-          <p>Loghi non caricati (nel video comparirà l'iniziale):</p>
-          {failedInUse.map((u) => (
-            <p key={u} className="failed-url">
-              {u.length > 48 ? u.slice(0, 48) + '…' : u}{' '}
-              <button type="button" className="btn btn-small" onClick={() => retryImage(u)}>Riprova</button>
-            </p>
-          ))}
+          <p>
+            {failedInUse.length === 1 ? 'Un\'immagine non si carica' : `${failedInUse.length} immagini non si caricano`}:
+            sto cercando automaticamente le foto su Wikipedia. Dove non trovo nulla, nel video compare l'iniziale.
+          </p>
+          <button type="button" className="btn btn-small" onClick={() => failedInUse.forEach(retryImage)}>
+            Riprova tutte
+          </button>
         </div>
       )}
       {missing.length > 0 && (
