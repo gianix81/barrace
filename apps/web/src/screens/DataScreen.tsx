@@ -8,6 +8,7 @@ import {
   loadSample, setProject,
 } from '../state/project.ts';
 import { parseCsvText, parseNumberCell } from '../data/parseCsv.ts';
+import { applyWizardMetaIfMatching } from '../state/wizard.ts';
 import { displayUrl, requestImage, retryImage, failedImages, onImagesChange, isImageReady } from '../data/imageCache.ts';
 import { Sheet } from '../components/Sheet.tsx';
 
@@ -232,6 +233,7 @@ function PasteSheet({ onClose, onWarnings }: { onClose: () => void; onWarnings: 
           const result = parseCsvText(text);
           if (result.ok) {
             applyDataset(result.dataset.periods, result.dataset.entities);
+            applyWizardMetaIfMatching(result.dataset.periods);
             onWarnings(result.warnings);
             onClose();
           } else {
@@ -277,6 +279,7 @@ export function DataScreen({ openPaste, onPasteOpened }: { openPaste?: boolean; 
     const result = parseCsvText(text);
     if (result.ok) {
       applyDataset(result.dataset.periods, result.dataset.entities);
+      applyWizardMetaIfMatching(result.dataset.periods);
       setMessages(result.warnings);
     } else {
       // I dati precedenti restano intatti.

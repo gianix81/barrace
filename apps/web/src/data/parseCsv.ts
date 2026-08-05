@@ -11,12 +11,37 @@ export type CsvResult =
   | { ok: true; dataset: ParsedDataset; warnings: string[] }
   | { ok: false; errors: string[] };
 
+/** Estrae il blocco CSV da una risposta LLM incollata per intero:
+ *  code fence ```csv, testo prima dell'intestazione, note e fonti dopo i dati. */
+export function extractCsv(text: string): string {
+  const fence = text.match(/```[a-z]*\s*\r?\n([\s\S]*?)```/i);
+  const body = fence ? fence[1] : text;
+  const lines = body.split(/\r?\n/);
+  const start = lines.findIndex((l) => /^\s*"?name"?\s*[,;]/i.test(l));
+  if (start < 0) return body.trim();
+  const out: string[] = [];
+  for (let i = start; i < lines.length; i++) {
+    if (!lines[i].trim()) break; // riga vuota = fine dei dati, dopo ci sono le note
+    out.push(lines[i]);
+  }
+  return out.join('\n');
+}
+
 /** Parsing numerico robusto: separatori delle migliaia (. , spazi), decimali
- *  italiani (1,5) e inglesi (1.5). Cella vuota → null (non 0). */
+ *  italiani (1,5) e inglesi (1.5), suffissi k/M/Mln/Mrd/B.
+ *  Cella vuota → null (non 0). */
 export function parseNumberCell(raw: string): { value: number | null } | { error: true } {
   const s = raw.trim();
   if (!s) return { value: null };
   let t = s.replace(/[\s  ']/g, '').replace(/[€$%]/g, '');
+  // Suffissi di scala che gli LLM usano spesso nonostante le istruzioni
+  let mult = 1;
+  const suffix = t.match(/^(.*\d)(mrd|mld|mln|k|m|b)$/i);
+  if (suffix) {
+    const suf = suffix[2].toLowerCase();
+    mult = suf === 'k' ? 1e3 : suf === 'm' || suf === 'mln' ? 1e6 : 1e9;
+    t = suffix[1];
+  }
   const hasDot = t.includes('.');
   const hasComma = t.includes(',');
   if (hasDot && hasComma) {
@@ -34,7 +59,7 @@ export function parseNumberCell(raw: string): { value: number | null } | { error
     if (parts.length > 2 || (parts.length === 2 && parts[1].length === 3)) t = parts.join('');
   }
   const n = Number(t);
-  return Number.isFinite(n) ? { value: n } : { error: true };
+  return Number.isFinite(n) ? { value: n * mult } : { error: true };
 }
 
 function findCol(headers: string[], name: string): number {
@@ -43,7 +68,7 @@ function findCol(headers: string[], name: string): number {
 
 /** Auto-detect: colonne letterali `period` e `value` → long; altrimenti → wide. */
 export function parseCsvText(text: string): CsvResult {
-  const res = Papa.parse<string[]>(text.trim(), { skipEmptyLines: 'greedy' });
+  const res = Papa.parse<string[]>(extractCsv(text.trim()), { skipEmptyLines: 'greedy' });
   const errors: string[] = [];
   for (const e of res.errors) {
     errors.push(`Riga ${e.row != null ? e.row + 1 : '?'}: ${e.message}`);
@@ -78,6 +103,7 @@ function parseWide(header: string[], rows: string[][]): CsvResult {
   const entities: Entity[] = [];
   for (let r = 1; r < rows.length; r++) {
     const row = rows[r];
+    if (row.length < 2) continue; // riga di commento o testo spurio, non dati
     const name = (row[nameCol] ?? '').trim();
     if (!name) continue;
     const values: (number | null)[] = [];

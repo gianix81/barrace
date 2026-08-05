@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import {
-  buildPrompt, buildPeriods, DEFAULT_ANSWERS,
+  buildPrompt, buildPeriods,
   type WizardAnswers, type Granularity,
 } from '../data/promptBuilder.ts';
+import {
+  getWizardAnswers, setWizardAnswers, getWizardStep, setWizardStep, markPromptGenerated,
+} from '../state/wizard.ts';
 
 const TOPIC_EXAMPLES = [
   'I social network più usati nel mondo',
@@ -29,23 +32,22 @@ const GRANULARITIES: { id: Granularity; label: string; hint: string }[] = [
 
 const STEPS = 5;
 
-// Le risposte sopravvivono al cambio di tab.
-let savedAnswers: WizardAnswers = { ...DEFAULT_ANSWERS };
-let savedStep = 0;
-
 export function ResearchScreen({ onOpenPaste }: { onOpenPaste: () => void }) {
-  const [answers, setAnswersState] = useState<WizardAnswers>(savedAnswers);
-  const [step, setStepState] = useState(savedStep);
+  const [answers, setAnswersState] = useState<WizardAnswers>(getWizardAnswers());
+  const [step, setStepState] = useState(getWizardStep());
   const [copied, setCopied] = useState(false);
 
   const setAnswers = (patch: Partial<WizardAnswers>) => {
-    savedAnswers = { ...savedAnswers, ...patch };
-    setAnswersState(savedAnswers);
+    const next = { ...getWizardAnswers(), ...patch };
+    setWizardAnswers(next);
+    setAnswersState(next);
   };
   const setStep = (s: number) => {
-    savedStep = s;
+    setWizardStep(s);
     setStepState(s);
     setCopied(false);
+    // Raggiunto il risultato: l'import saprà riconoscere il CSV di ritorno.
+    if (s >= STEPS) markPromptGenerated();
   };
 
   const periodCount = buildPeriods(answers).length;
